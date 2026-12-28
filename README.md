@@ -6,6 +6,10 @@ Windows 10/11 (64-bit) için Discord sunucularının **rol, kategori, kanal ve r
 
 **XERJ katkı profili:** [DevFrosty](https://hub.xerj.org/contributors/tsdevfrostyts)
 
+<a href="https://buymeacoffee.com/tsdevfrostyts"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee — DevFrosty’ye destek ol" width="180"></a>
+
+Projeyi faydalı bulduysanız gönüllü olarak gelişimine destek olabilirsiniz.
+
 ## İndirme
 
 **Güncel sürüm: v1.0.7** · [Tüm sürümleri ve indirmeleri aç](https://github.com/tsdevfrostyts/Discord-Sunucu-Kopyalama/releases)

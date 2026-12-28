@@ -1,12 +1,12 @@
 # Sunucu Kopyalama
 
+<a href="https://buymeacoffee.com/tsdevfrostyts"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee — DevFrosty’ye destek ol" width="180"></a>
+
 Windows 10/11 (64-bit) için Discord sunucularının **rol, kategori, kanal ve rol bazlı kanal izinlerini** aktarmaya yardımcı olan açık kaynaklı masaüstü uygulaması.
 
 [![XERJ Corpus Hub contributor](https://hub.xerj.org/contributors/tsdevfrostyts/badge.svg)](https://hub.xerj.org/contributors/tsdevfrostyts)
 
 **XERJ katkı profili:** [DevFrosty](https://hub.xerj.org/contributors/tsdevfrostyts)
-
-<a href="https://buymeacoffee.com/tsdevfrostyts"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee — DevFrosty’ye destek ol" width="180"></a>
 
 Projeyi faydalı bulduysanız gönüllü olarak gelişimine destek olabilirsiniz.
 

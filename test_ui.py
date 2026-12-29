@@ -1,7 +1,9 @@
+import tempfile
 import time
 import tkinter as tk
 import unittest
 from itertools import combinations
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -21,7 +23,7 @@ class ModernUITests(unittest.TestCase):
             guard = patch(f"app.{name}", side_effect=AssertionError(f"Live {name} in GUI tests"))
             guard.start()
             cls.addClassCleanup(guard.stop)
-        cls.app = App(demo=False, auth_mode="bot")
+        cls.app = App(demo=False, auth_mode="bot", persist_language=False)
         cls.callback_errors = []
         cls.app.report_callback_exception = lambda _, exc, _tb: cls.callback_errors.append(repr(exc))
         cls.app.update()
@@ -34,6 +36,9 @@ class ModernUITests(unittest.TestCase):
     def setUp(self):
         self.app.motion.finish()
         self.app.busy = False
+        self.app.set_language("tr")
+        self.app.log_history.clear()
+        self.app.set_text(self.app.log_view, "")
         self.app.plan = None
         self.app.demo = False
         self.app.mutating = False
@@ -195,9 +200,18 @@ class ModernUITests(unittest.TestCase):
                 self.assert_controls_fit(fields + [("preview", app.preview_button)], canvas)
                 self.assert_controls_fit(fields + [("preview", app.preview_button),
                     ("terminal", app.terminal_button), ("backups", app.backup_button),
-                    ("log", app.log_toggle), ("status", app.status_label)], app)
+                    ("log", app.log_toggle), ("status", app.status_label),
+                    ("language", app.language_button)], app)
 
     def test_larger_display_scale_keeps_controls_and_review_warning_readable(self):
+        for language in ("tr", "en"):
+            with self.subTest(language=language):
+                self.app.set_language(language)
+                self.check_display_scale()
+                self.app.edit_inputs()
+                self.app.update()
+
+    def check_display_scale(self):
         app = self.app
         # Approximate a 125% desktop in this one Tk window; do not change OS settings.
         try:
@@ -234,6 +248,10 @@ class ModernUITests(unittest.TestCase):
         finally:
             ctk.set_widget_scaling(1)
             ctk.set_window_scaling(1)
+            settled = tk.BooleanVar(master=app, value=False)
+            app.after(1100, lambda: settled.set(True))
+            app.wait_variable(settled)
+            app.geometry("650x510")
             app.update()
 
     def test_review_identifies_target_and_risk_before_transfer_edit_returns_to_form(self):
@@ -410,6 +428,227 @@ class ModernUITests(unittest.TestCase):
         for fg, bg in (("text", "panel"), ("muted", "panel"), ("text", "primary"), ("text", "primary_hover"), ("text", "danger")):
             a, b = sorted((luminance(COLORS[fg]), luminance(COLORS[bg])))
             self.assertGreaterEqual((b + .05) / (a + .05), 4.5, (fg, bg))
+
+    def visible_strings(self):
+        strings = []
+        pending = [self.app]
+        while pending:
+            widget = pending.pop()
+            pending.extend(widget.winfo_children())
+            if widget.winfo_viewable():
+                try:
+                    strings.append(str(widget.cget("text")))
+                except (tk.TclError, ValueError):
+                    pass
+        return "\n".join(strings)
+
+    def test_live_language_toggle_changes_real_labels_without_touching_input(self):
+        app = self.app
+        token = "synthetic-ui-local-only"
+        app.token.set(token)
+        app.source.set(SOURCE)
+        app.target.set(TARGET)
+        app.update()
+        original_title = app.title()
+        original_texts = self.visible_strings()
+        original_status = app.status.get()
+        original_mask = app.token_entry.cget("show")
+        with patch.object(app, "work") as forbidden:
+            app.language_button.invoke()
+            app.update()
+            self.assertEqual(app.language, "en")
+            self.assertEqual(app.title(), "Server Copier · Bot")
+            self.assertNotEqual(app.title(), original_title)
+            self.assertRegex(app.preview_button.cget("text").lower(), "preview|inspect")
+            self.assertRegex(app.token_toggle.cget("text").lower(), "show|reveal")
+            self.assertNotEqual(app.status.get(), original_status)
+            self.assertNotIn("Kaynak sunucu ID", self.visible_strings())
+            app.language_button.invoke()
+            app.update()
+            forbidden.assert_not_called()
+        self.assertEqual(app.language, "tr")
+        self.assertEqual(app.title(), original_title)
+        self.assertEqual(app.status.get(), original_status)
+        self.assertEqual(app.token_entry.cget("show"), original_mask)
+        self.assertEqual(self.visible_strings(), original_texts)
+        self.assertEqual((app.token.get(), app.source.get(), app.target.get()), (token, SOURCE, TARGET))
+
+    def test_language_change_retranslates_review_without_reauthorizing_or_losing_log(self):
+        app = self.app
+        self.preview_fixture()
+        plan = app.plan
+        inputs = app.inspected_inputs
+        summary_tr = app.summary.get("1.0", "end")
+        self.assertIn("Kaynak", summary_tr)
+        self.assertIn("Hedef", summary_tr)
+        app.append_log("Offline log marker 2037")
+        app.set_log_expanded(True)
+        with patch.object(app, "work") as forbidden:
+            app.set_language("en")
+            app.update()
+            text = app.summary.get("1.0", "end")
+            self.assertIn("Source", text)
+            self.assertIn("Target", text)
+            self.assertIn("Discord-managed integration roles to keep:", text)
+            self.assertRegex(text.lower(), "delet")
+            self.assertIn(SOURCE, text)
+            self.assertIn(TARGET, text)
+            self.assertRegex(app.warning_label.cget("text").lower(), "message")
+            self.assertRegex(app.copy_button.cget("text").lower(), "delet|erase")
+            self.assertIs(app.plan, plan)
+            self.assertEqual(app.inspected_inputs, inputs)
+            self.assertEqual(app.copy_button.cget("state"), "normal")
+            self.assertTrue(app.preview_panel.winfo_viewable())
+            self.assertFalse(app.connection_form.winfo_viewable())
+            self.assertTrue(app.log_view.winfo_viewable())
+            self.assertIn("Offline log marker 2037", app.log_view.get("1.0", "end"))
+            app.set_language("tr")
+            app.update()
+            forbidden.assert_not_called()
+        self.assertEqual(app.summary.get("1.0", "end"), summary_tr)
+        self.assertIs(app.plan, plan)
+
+    def test_english_form_and_review_layout_at_two_window_sizes(self):
+        app = self.app
+        app.set_language("en")
+        for size in ("650x510", "736x560"):
+            with self.subTest(size=size):
+                app.geometry(size)
+                app.update()
+                fields = list(zip(("token", "source", "target"), app.fields))
+                self.assert_controls_fit(fields + [("mask", app.token_toggle), ("preview", app.preview_button)],
+                                         app.content._parent_canvas)
+                self.assert_controls_fit([("language", app.language_button), ("terminal", app.terminal_button),
+                    ("backups", app.backup_button), ("log", app.log_toggle), ("status", app.status_label)], app)
+                self.preview_fixture()
+                self.assert_controls_fit([("risk", app.warning_label), ("edit", app.edit_button),
+                    ("copy", app.copy_button)], app.content._parent_canvas)
+                app.edit_button.invoke()
+                app.update()
+
+    def test_language_switch_during_transfer_keeps_mutation_and_stop_safe(self):
+        app = self.app
+        self.preview_fixture()
+        with patch("app.threading.Thread") as thread:
+            app.copy()
+            thread.return_value.start.assert_called_once()
+            app.update()
+            self.assertEqual(app.language_button.cget("state"), "disabled")
+            app.language_button.invoke()
+            app.set_language("en")
+            app.update()
+            self.assertEqual(app.language, "tr")
+            self.assertTrue(app.busy)
+            self.assertTrue(app.mutating)
+            self.assertTrue(all(field.cget("state") == "disabled" for field in app.fields))
+            self.assertEqual(app.copy_button.cget("state"), "disabled")
+            self.assertTrue(app.stop_button.winfo_viewable())
+            self.assertTrue(app.log_view.winfo_viewable())
+            self.assertFalse(app.cancel.is_set())
+            self.assertRegex(app.stop_button.cget("text").lower(), "durdur")
+            app.stop_button.invoke()
+            self.assertTrue(app.busy)
+            self.assertTrue(app.cancel.is_set())
+            self.assertEqual(app.stop_button.cget("state"), "disabled")
+            app.language_button.invoke()
+            app.update()
+            self.assertEqual(app.stop_button.cget("state"), "disabled")
+            app.copy()
+            self.assertEqual(thread.call_count, 1)
+        app.events.put(("error", "Synthetic cancellation marker"))
+        with patch("app.messagebox.showerror"):
+            app.poll()
+        self.assertFalse(app.busy)
+        self.assertIsNone(app.plan)
+
+    def test_english_engine_failure_dialog_and_log_safety(self):
+        app = self.app
+        app.set_language("en")
+        app.token.set("synthetic-not-shared")
+        app.source.set(SOURCE)
+        app.target.set(TARGET)
+        with patch("app.DiscordAPI", side_effect=CopyError("Kaynak ve hedef aynı sunucu olamaz.")), \
+                patch("app.messagebox.showerror") as dialog:
+            app.inspect()
+            dialog.assert_called_once()
+        app.update()
+        title, body = dialog.call_args.args[:2]
+        self.assertNotIn("Kontrol edilemedi", title)
+        self.assertRegex(body.lower(), "source.*destination.*different")
+        log = app.log_view.get("1.0", "end")
+        self.assertIn(body, log)
+        self.assertNotIn(app.token.get(), log)
+        self.assertTrue(app.log_view.winfo_viewable())
+        self.assertFalse(app.busy)
+        self.assertIsNone(app.plan)
+        app.set_language("tr")
+        app.update()
+        self.assertIn("Kaynak ve hedef aynı sunucu olamaz.", app.log_view.get("1.0", "end"))
+
+    def test_english_completed_warning_status_and_logs_translate_back_without_secrets(self):
+        app = self.app
+        app.set_language("en")
+        self.preview_fixture()
+        app.events.put(("done", {"backup": "isolated-backup-synthetic.json", "deletion_failures": 2,
+                                 "remaining_roles": 3, "remaining_channels": 4, "permission_failures": 5}))
+        app.poll()
+        app.update()
+        self.assertEqual(app.token.get(), "")
+        self.assertIsNone(app.plan)
+        self.assertEqual(app.token_entry.cget("show"), "•")
+        self.assertIn("Transfer complete", app.status.get())
+        text = app.log_view.get("1.0", "end")
+        self.assertIn("Structure backup: isolated-backup-synthetic.json", text)
+        self.assertIn("failed deletions: 2", text)
+        self.assertIn("Old roles remaining: 3", text)
+        self.assertIn("old channels remaining: 4", text)
+        self.assertIn("channel role permissions not applied: 5", text)
+        self.assertIn("@everyone", text)
+        self.assertNotIn("synthetic-only", text)
+        self.assertTrue(app.log_view.winfo_viewable())
+        app.set_language("tr")
+        self.assertIn("Aktarım tamamlandı", app.status.get())
+        self.assertIn("Uyarı: 2 silme adımı başarısız oldu.", app.log_view.get("1.0", "end"))
+
+    def test_translation_preserves_log_error_tag_and_user_generated_name(self):
+        app = self.app
+        app.log_history.clear()
+        app.set_text(app.log_view, "")
+        app.append_log("SİLİNEMEDİ | Rol: Kaynak (123): HTTP403")
+        app.append_log("Kanal oluşturuldu: Hedef")
+        app.set_language("en")
+        app.update()
+        actual = app.log_view.get("1.0", "end")
+        self.assertIn("NOT DELETED | Role: Kaynak (123): HTTP403", actual)
+        self.assertIn("Channel created: Hedef", actual)
+        self.assertIn("error", app.log_view.tag_names("1.0"))
+        self.assertNotIn("error", app.log_view.tag_names("2.0"))
+        self.assertTrue(app.log_expanded)
+        app.set_language("tr")
+        app.update()
+        self.assertIn("SİLİNEMEDİ | Rol: Kaynak (123): HTTP403", app.log_view.get("1.0", "end"))
+
+    def test_language_preference_stores_only_locale_using_isolated_file(self):
+        app = self.app
+        from i18n_ui import read_language
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "preferences" / "language.txt"
+            old = app.preference_file
+            app.preference_file = path
+            try:
+                app.token.set("synthetic-local-only-never-persist")
+                app.source.set(SOURCE)
+                app.target.set(TARGET)
+                self.assertEqual(read_language(path), "tr")
+                app.set_language("en")
+                self.assertEqual(read_language(path), "en")
+                self.assertEqual(path.read_text("ascii").strip(), "en")
+                app.set_language("tr")
+                self.assertEqual(path.read_text("ascii").strip(), "tr")
+                path.write_text("unexpected locale", encoding="ascii")
+                self.assertEqual(read_language(path), "tr")
+            finally:
+                app.preference_file = old
 
     def test_compact_brand_mark_and_removed_dashboard_filler(self):
         app = self.app

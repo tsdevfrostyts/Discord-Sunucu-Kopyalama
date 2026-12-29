@@ -12,7 +12,7 @@ if (-not (Test-Path -LiteralPath '.venv\Scripts\python.exe')) {
 $python = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
 & $python -m pip install -r requirements.txt
 if ($LASTEXITCODE -ne 0) { throw 'Bağımlılıklar kurulamadı.' }
-& $python -m unittest -q test_copier test_ui test_cli
+& $python -m unittest -q test_copier test_ui test_cli test_i18n_engine test_win_icon
 if ($LASTEXITCODE -ne 0) { throw 'Testler başarısız.' }
 
 $variants = @(
@@ -64,7 +64,7 @@ foreach ($variant in $variants) {
         $process = Start-Process -FilePath $exe -ArgumentList @('--self-check', '--report', ('"{0}"' -f $report)) -WindowStyle Hidden -Wait -PassThru
         if ($process.ExitCode -ne 0) { throw "Paketlenmiş uygulama kontrolü başarısız: $exeName" }
         $check = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
-        if ($check.auth_mode -ne 'bot' -or $check.gui -ne 'ok' -or $check.network -ne 'not used') {
+        if ($check.auth_mode -ne 'bot' -or $check.gui -ne 'ok' -or $check.network -ne 'not used' -or ($check.languages -join ',') -ne 'tr,en') {
             throw "Paketlenmiş uygulama yanlış modda açıldı: $exeName"
         }
     }

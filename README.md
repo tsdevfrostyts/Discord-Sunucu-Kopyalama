@@ -15,6 +15,8 @@ Projeyi faydalı bulduysanız gönüllü olarak gelişimine destek olabilirsiniz
 Geliştirme dalındaki yeni sürüm iki bağımsız kullanım biçimi sunar:
 
 - **Bot (GUI):** Tek pencerede bot token’ini, kaynak ve hedef sunucu kimliklerini girin. **Önizle** hedefe dokunmadan aktarım planını gösterir. Gerektiğinde **İşlem günlüğü** ile ayrıntıları açabilirsiniz. **Terminal** ayrı CLI’yi açar; token aktarılmaz.
+- **Dil:** Grafik arayüzün üst çubuğundaki **EN** düğmesi İngilizceye, **TR** düğmesi Türkçeye geçirir. İlk açılış Türkçedir; aktarım sürerken dil düğmesi geçici olarak devre dışıdır. CLI Türkçe kalır.
+- **Windows simgesi:** Bot ve CLI EXE dosyaları Dosya Gezgini’nde uygulama logosunu taşır; grafik arayüz aynı logoyu pencere başlığında, Alt+Tab ve görev çubuğunda kullanır. Windows Terminal’in kendi simgesi değişmez.
 - **CLI (terminal):** CMD veya PowerShell üzerinde numaralı menü. Grafik arayüz ve Python kurulumu gerekmeyen ayrı konsol EXE.
 - Her iki yeni paket aynı resmî Discord bot API motorunu kullanır. Discord kişisel hesap otomasyonunu [yasaklar](https://support.discord.com/hc/en-us/articles/115002192352-Automated-User-Accounts-Self-Bots); yeni terminal modu kişisel kullanıcı token'ini kabul etmez.
 - İptal yeni istekleri durdurur, gönderilmiş bir isteği geri alamaz. Kaynak kanalda açık `@everyone VIEW_CHANNEL` engeli bulunuyorsa oluşturma anında koruma uygulanır; diğer rol izinleri tüm kanallar sıralandıktan sonra eklenir. Ayrıntılar [Discord API kanal oluşturma rehberinde](https://docs.discord.com/developers/resources/guild#create-guild-channel).
@@ -164,6 +166,7 @@ Geliştirme sürümünde bu klasöre **Yedekler** düğmesinden veya terminal me
 ## Gizlilik ve güvenlik
 
 - Uygulama telemetri, reklam veya geliştiriciye analiz verisi gönderme işlevi içermez.
+- Dil seçimi yerel olarak `%LOCALAPPDATA%\SunucuKopyalayici\ui-language.txt` dosyasına yalnızca `tr` veya `en` değeri olarak yazılır; token veya sunucu kimliği bu dosyada saklanmaz.
 - Token yalnızca uygulama belleğinde tutulur; diske veya işlem günlüğüne yazılmaz. Discord API isteklerinde doğrudan `discord.com` adresine gönderilir. Başarılı aktarım tamamlandığında veya uygulama kapatıldığında temizlenir.
 - Yerel JSON yedekleri bilgisayarınızda kalır. Bunlar sunucu kimlikleri, rol/kanal yapısı ve izin bilgileri içerebildiği için herkese açık paylaşılmamalıdır.
 - Açık kaynak olması veya bir antivirüs taramasının temiz çıkması tek başına güvenlik garantisi değildir. Kaynak kodunu inceleyebilir ve yalnızca resmi GitHub Releases sayfasından indirme yapabilirsiniz.

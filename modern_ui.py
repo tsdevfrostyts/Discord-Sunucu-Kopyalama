@@ -5,6 +5,9 @@ from pathlib import Path
 
 import customtkinter as ctk
 
+from i18n_ui import DEMO_TR, EN
+from win_icon import prepare_app_identity, apply_window_icon
+
 
 COLORS = {
     "bg": "#181b1a", "panel": "#181b1a", "input": "#222624",
@@ -44,13 +47,12 @@ class Motion:
 
 class ModernWindow(ctk.CTk):
     def __init__(self):
+        prepare_app_identity()
         ctk.set_appearance_mode("dark")
         super().__init__()
         self.asset_dir = Path(__file__).resolve().parent / "assets"
-        try:
-            self.iconbitmap(str(self.asset_dir / "app.ico"))
-        except tk.TclError:
-            pass
+        apply_window_icon(self, self.asset_dir)
+        self.localized_widgets = []
         self.minsize(650, 510)
         self.geometry("736x560")
         self.configure(fg_color=COLORS["bg"])
@@ -61,9 +63,13 @@ class ModernWindow(ctk.CTk):
         self.bind("<Escape>", lambda event: self.stop() if self.busy else None)
 
     def label(self, parent, text="", size=14, color="text", bold=False, **kwargs):
-        return ctk.CTkLabel(parent, text=text, height=22, text_color=COLORS[color],
+        widget = ctk.CTkLabel(parent, text=self.t(text), height=22, text_color=COLORS[color],
                             font=("Segoe UI", size, "bold" if bold else "normal"),
                             anchor="w", **kwargs)
+
+        if text in EN:
+            self.localized_widgets.append((widget, text))
+        return widget
 
     def frame(self, parent):
         return ctk.CTkFrame(parent, fg_color="transparent", corner_radius=0)
@@ -80,11 +86,13 @@ class ModernWindow(ctk.CTk):
             "danger": (COLORS["danger"], COLORS["danger_hover"], 0, "bold"),
         }[variant]
         edge = COLORS["focus"] if variant == "primary" else COLORS["border"]
-        button = ctk.CTkButton(parent, text=text, command=command,
+        button = ctk.CTkButton(parent, text=self.t(text), command=command,
                                width=kwargs.pop("width", 100), height=kwargs.pop("height", 44),
                                font=("Segoe UI", 14, weight), corner_radius=6,
                                text_color=COLORS["text"], text_color_disabled="#aab0a7",
                                fg_color=fg, hover_color=hover, border_width=border, border_color=edge, **kwargs)
+        if text in EN:
+            self.localized_widgets.append((button, text))
         tk.Frame.configure(button, takefocus=True)
 
         def activate(_):
@@ -134,6 +142,10 @@ class ModernWindow(ctk.CTk):
         self.terminal_button.grid(row=0, column=2, padx=(0, 4))
         self.backup_button = self.button(header, "Yedekler", self.open_backups, width=82)
         self.backup_button.grid(row=0, column=3)
+        # The button names the available alternative; it never rebuilds the form.
+        self.language_button = self.button(header, "", self.toggle_language, variant="outline", width=48, height=34)
+        self.language_button.configure(text="EN" if self.language == "tr" else "TR")
+        self.language_button.grid(row=0, column=4, padx=(8, 0))
         self.line(self, 1)
 
         self.content = ctk.CTkScrollableFrame(self, corner_radius=0, fg_color="transparent",
@@ -243,9 +255,9 @@ class ModernWindow(ctk.CTk):
             self.token.set("demo-token-no-network")
             self.source.set("111111111111111111")
             self.target.set("222222222222222222")
-            self.set_text(self.summary, "Kaynak: Atölye Topluluğu\nAktarılacak: 12 rol, 4 kategori, 18 kanal.\n\nHedef: Yeni Atölye\nSilme denenecek: 3 rol ve 2 kanal.")
+            self.set_text(self.summary, self.t(DEMO_TR))
             self.set_preview_visible(True)
-            self.status.set("Örnek önizleme · Ağ bağlantısı kapalı")
+            self.set_status("Örnek önizleme · Ağ bağlantısı kapalı")
 
     def toggle_token(self):
         self.show_token.set(not self.show_token.get())
@@ -253,9 +265,10 @@ class ModernWindow(ctk.CTk):
 
     def sync_token_mask(self):
         self.token_entry.configure(show="" if self.show_token.get() else "•")
-        self.token_toggle.configure(text="Gizle" if self.show_token.get() else "Göster")
+        self.token_toggle.configure(text=self.t("Gizle" if self.show_token.get() else "Göster"))
 
     def set_preview_visible(self, visible):
+        self.preview_visible = bool(visible)
         hidden, shown = ((self.connection_form, self.preview_panel) if visible
                          else (self.preview_panel, self.connection_form))
         self.set_visible(hidden, False)
@@ -272,7 +285,7 @@ class ModernWindow(ctk.CTk):
             self.log_view.see("end")
         else:
             self.set_visible(self.log_view, False)
-        self.log_toggle.configure(text="Günlüğü gizle  −" if expanded else "İşlem günlüğü  +")
+        self.log_toggle.configure(text=self.t("Günlüğü gizle  −" if expanded else "İşlem günlüğü  +"))
 
     def set_busy_chrome(self, busy):
         self.set_visible(self.stop_button, busy)
@@ -294,5 +307,9 @@ class ModernWindow(ctk.CTk):
 
     def animate_progress(self, fraction):
         self.progress_target = max(0, min(1, fraction))
-        self.percent.configure(text=f"%{round(self.progress_target * 100)}")
+        self.percent.configure(text=self.progress_text())
         self.motion.animate("progress", self.bar.get(), self.progress_target, self.bar.set, 180)
+
+    def progress_text(self):
+        n = round(self.progress_target * 100)
+        return f"{n}%" if self.language == "en" else f"%{n}"

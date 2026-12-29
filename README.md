@@ -10,9 +10,9 @@ Windows 10/11 (64-bit) için Discord sunucularının **rol, kategori, kanal ve r
 
 Projeyi faydalı bulduysanız gönüllü olarak gelişimine destek olabilirsiniz.
 
-## v1.1.0 geliştirme önizlemesi
+## v1.1.0 — Yeni arayüz ve terminal modu
 
-Geliştirme dalındaki yeni sürüm iki bağımsız kullanım biçimi sunar:
+Yeni sürüm iki bağımsız kullanım biçimi sunar:
 
 - **Bot (GUI):** Tek pencerede bot token’ini, kaynak ve hedef sunucu kimliklerini girin. **Önizle** hedefe dokunmadan aktarım planını gösterir. Gerektiğinde **İşlem günlüğü** ile ayrıntıları açabilirsiniz. **Terminal** ayrı CLI’yi açar; token aktarılmaz.
 - **Dil:** Grafik arayüzün üst çubuğundaki **EN** düğmesi İngilizceye, **TR** düğmesi Türkçeye geçirir. İlk açılış Türkçedir; aktarım sürerken dil düğmesi geçici olarak devre dışıdır. CLI Türkçe kalır.
@@ -21,16 +21,17 @@ Geliştirme dalındaki yeni sürüm iki bağımsız kullanım biçimi sunar:
 - Her iki yeni paket aynı resmî Discord bot API motorunu kullanır. Discord kişisel hesap otomasyonunu [yasaklar](https://support.discord.com/hc/en-us/articles/115002192352-Automated-User-Accounts-Self-Bots); yeni terminal modu kişisel kullanıcı token'ini kabul etmez.
 - İptal yeni istekleri durdurur, gönderilmiş bir isteği geri alamaz. Kaynak kanalda açık `@everyone VIEW_CHANNEL` engeli bulunuyorsa oluşturma anında koruma uygulanır; diğer rol izinleri tüm kanallar sıralandıktan sonra eklenir. Ayrıntılar [Discord API kanal oluşturma rehberinde](https://docs.discord.com/developers/resources/guild#create-guild-channel).
 
-Bu geliştirme sürümü henüz kararlı GitHub Release olarak yayımlanmamıştır. Aşağıdaki v1.0.7 bağlantıları mevcut kararlı dosyalara aittir.
+v1.1.0 için ayrı Bot ve CLI EXE dosyaları bulunur. Eski sürümler GitHub Releases arşivinde kalır.
 
 ## İndirme
 
-**Güncel sürüm: v1.0.7** · [Tüm sürümleri ve indirmeleri aç](https://github.com/tsdevfrostyts/Discord-Sunucu-Kopyalama/releases)
+**Güncel sürüm: v1.1.0** · [Tüm sürümleri ve indirmeleri aç](https://github.com/tsdevfrostyts/Discord-Sunucu-Kopyalama/releases)
 
 | Dosya | Ne zaman kullanılmalı? |
 |---|---|
-| [Bot sürümü – Sunucu-Kopyalama_v1.0.7_Bot.exe](https://github.com/tsdevfrostyts/Discord-Sunucu-Kopyalama/releases/download/v1.0.7/Sunucu-Kopyalama_v1.0.7_Bot.exe) | **Önerilen.** Ayrı bir Discord botu ile çalışır. |
-| [Kullanıcı sürümü – Sunucu-Kopyalama_v1.0.7_Kullanici.exe](https://github.com/tsdevfrostyts/Discord-Sunucu-Kopyalama/releases/download/v1.0.7/Sunucu-Kopyalama_v1.0.7_Kullanici.exe) | Kişisel kullanıcı token’i kullanır. Discord'un self-bot kurallarına aykırı olduğu için önerilmez; hesabınız kısıtlanabilir veya kapatılabilir. |
+| [Bot sürümü – Sunucu-Kopyalama_v1.1.0_Bot.exe](https://github.com/tsdevfrostyts/Discord-Sunucu-Kopyalama/releases/download/v1.1.0/Sunucu-Kopyalama_v1.1.0_Bot.exe) | **Önerilen.** Ayrı bir Discord botu ile çalışır. |
+| [Terminal sürümü – Sunucu-Kopyalama_v1.1.0_CLI.exe](https://github.com/tsdevfrostyts/Discord-Sunucu-Kopyalama/releases/download/v1.1.0/Sunucu-Kopyalama_v1.1.0_CLI.exe) | CMD veya PowerShell üzerinde ayrı, etkileşimli konsol uygulaması. |
+| [SHA256SUMS.txt](https://github.com/tsdevfrostyts/Discord-Sunucu-Kopyalama/releases/download/v1.1.0/SHA256SUMS.txt) | İki EXE dosyasının SHA-256 bütünlük değerleri. |
 
 **Normal kullanım için Bot sürümünü seçin.** İndirilen EXE tek başına çalışır; son kullanıcıların Python, Git, Node.js veya npm kurması gerekmez. Dosyayı indirin ve açın. Kaynak koddan çalıştırmak veya kendi EXE dosyanızı üretmek istiyorsanız aşağıdaki CMD kurulumunu izleyin.
 
@@ -62,7 +63,7 @@ Aşağıdaki komutları CMD'de sırayla çalıştırın. İlk `cd` komutu depoyu
 
 ```cmd
 cd /d "%USERPROFILE%"
-git clone --branch develop https://github.com/tsdevfrostyts/Discord-Sunucu-Kopyalama.git
+git clone --branch main https://github.com/tsdevfrostyts/Discord-Sunucu-Kopyalama.git
 cd Discord-Sunucu-Kopyalama
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install --upgrade pip
@@ -75,7 +76,7 @@ python -m venv .venv
 .venv\Scripts\python.exe app.py --bot-mode
 ```
 
-Geliştirme dalında kaynak kod doğrudan `app.py` ile çalıştırıldığında Bot modu varsayılandır. `--bot-mode` parametresi de aynı modu açıkça seçer. Sanal ortamı etkinleştirmeniz gerekmez; komutlar proje içindeki Python ortamını doğrudan kullanır. Böylece bilgisayarınızdaki diğer Python projelerinin paketleri etkilenmez.
+Kaynak kod doğrudan `app.py` ile çalıştırıldığında Bot modu varsayılandır. `--bot-mode` parametresi de aynı modu açıkça seçer. Sanal ortamı etkinleştirmeniz gerekmez; komutlar proje içindeki Python ortamını doğrudan kullanır. Böylece bilgisayarınızdaki diğer Python projelerinin paketleri etkilenmez.
 
 ### İsteğe bağlı: EXE dosyalarını kendiniz oluşturun
 
@@ -87,7 +88,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 
 `build.ps1` gerekli sanal ortamı ve bağımlılıkları hazırlar, otomatik testleri çalıştırır, ardından Bot GUI ve CLI EXE dosyalarını ayrı ayrı üretir ve paketlenmiş uygulamaları kontrol eder. Çıktılar `dist` klasörüne yazılır. Derleme için Python 3.14 ve internet bağlantısı gerekir.
 
-## Terminal üzerinden kullanım (geliştirme dalı)
+## Terminal üzerinden kullanım
 
 Kaynak koddan çalıştırma:
 
@@ -122,7 +123,7 @@ Bot sürümünü kullanmak için kendi Discord uygulamanızı oluşturmanız ger
 
 Bot token'i uygulamada maskeli gösterilir. Bot sürümünde token'in başına `Bot ` yazmak isteğe bağlıdır; uygulama gerekli yetkilendirme biçimini kendisi ekler.
 
-## Grafik arayüzü kullanma (geliştirme dalı)
+## Grafik arayüzü kullanma
 
 1. Uygulamanın Bot sürümünü açın ve bot token'ini girin.
 2. Discord'da **Kullanıcı Ayarları → Gelişmiş → Geliştirici Modu** seçeneğini etkinleştirin. Kaynak ve hedef sunucuya sağ tıklayıp **Sunucu Kimliğini Kopyala** seçeneğiyle iki sunucunun ID'sini alın.
@@ -137,7 +138,7 @@ Bot token'i uygulamada maskeli gösterilir. Bot sürümünde token'in başına `
 | Roller | Rol adı ve ana rengi aktarılır. Genel rol izinleri, entegrasyon bağlantıları ve diğer rol ayarları aktarılmaz. |
 | Kategoriler | İsimleri ve sıraları aktarılır. |
 | Metin ve ses kanalları | Kanal adı, türü, kategori bağlantısı ve sıralaması aktarılır. |
-| Kanal izinleri | Yalnızca **rollere verilmiş kanal izinleri** aktarılır. Önce tüm kanallar oluşturulur ve sıralanır; tam rol izinleri daha sonra uygulanır. Geliştirme sürümünde açık @everyone görünürlük engelleri oluşturma sırasında korunur. |
+| Kanal izinleri | Yalnızca **rollere verilmiş kanal izinleri** aktarılır. Önce tüm kanallar oluşturulur ve sıralanır; tam rol izinleri daha sonra uygulanır. v1.1.0 sürümünde açık `@everyone` görünürlük engelleri oluşturma sırasında korunur. |
 | Forum kanalları | Forum kanalı olarak oluşturulur; forum etiketleri ve ek forum ayarları aktarılmaz. |
 | Duyuru ve medya kanalları | Normal metin kanalına dönüştürülür. |
 | Sahne kanalları | Normal ses kanalına dönüştürülür. |
@@ -161,7 +162,7 @@ Aktarım öncesinde kaynak ve hedef sunucu yapısının JSON yedeği oluşturulu
 %LOCALAPPDATA%\SunucuKopyalayici\backups
 ```
 
-Geliştirme sürümünde bu klasöre **Yedekler** düğmesinden veya terminal menüsünden ulaşabilirsiniz. Yedekler rol/kanal isimleri, kimlikleri ve izin bilgileri gibi sunucu yapı verilerini içerir. **Mesajları, üyeleri veya silinen içeriği kurtarmaz; otomatik geri yükleme özelliği değildir.** Paylaşmadan önce içeriğini inceleyin.
+v1.1.0 sürümünde bu klasöre **Yedekler** düğmesinden veya terminal menüsünden ulaşabilirsiniz. Yedekler rol/kanal isimleri, kimlikleri ve izin bilgileri gibi sunucu yapı verilerini içerir. **Mesajları, üyeleri veya silinen içeriği kurtarmaz; otomatik geri yükleme özelliği değildir.** Paylaşmadan önce içeriğini inceleyin.
 
 ## Gizlilik ve güvenlik
 
@@ -179,11 +180,11 @@ Mevcut yayın iş akışında Windows'un güvenilir bir sertifika otoritesi tara
 
 [PyInstaller: tek dosyalı uygulamanın çalışma şekli](https://pyinstaller.org/en/stable/operating-mode.html#how-the-one-file-program-works) · [Microsoft: SmartScreen itibar sistemi](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)
 
-[22 Ekim 2026 tarihli VirusTotal bağlantısı](https://www.virustotal.com/gui/file/b9c54eead0fea243b368639011d29ff5e5dbafe5241ce958bf526e023d947737/detection) **v1.0.1** dosyasına aittir; güncel v1.0.7 EXE dosyası için tarama sonucu olarak değerlendirilmemelidir.
+[22 Ekim 2026 tarihli VirusTotal bağlantısı](https://www.virustotal.com/gui/file/b9c54eead0fea243b368639011d29ff5e5dbafe5241ce958bf526e023d947737/detection) **v1.0.1** dosyasına aittir; güncel v1.1.0 EXE dosyası için tarama sonucu olarak değerlendirilmemelidir.
 
 ## Sürüm notları
 
-- **[v1.1.0 (geliştirme)](docs/releases/RELEASE_NOTES_v1.1.0.md):** Yeni GUI, CLI, iptal ve gizlilik koruması.
+- **[v1.1.0](docs/releases/RELEASE_NOTES_v1.1.0.md):** Yeni GUI, CLI, iptal ve gizlilik koruması.
 - **[v1.0.7](docs/releases/RELEASE_NOTES_v1.0.7.md):** Botun rol hiyerarşisi nedeniyle yönetemediği hedef roller güvenli biçimde korunur; diğer aktarım adımları devam eder.
 - **[v1.0.6](docs/releases/RELEASE_NOTES_v1.0.6.md):** Kullanıcı ve Bot için iki ayrı EXE, bot token doğrulaması ve bot yetki kontrolleri.
 - **[v1.0.5](docs/releases/RELEASE_NOTES_v1.0.5.md):** İstek sınırı ve kanal oluşturma sırasına ilişkin düzeltmeler.
@@ -193,7 +194,7 @@ Mevcut yayın iş akışında Windows'un güvenilir bir sertifika otoritesi tara
 
 ## Test ve doğrulama
 
-[v1.0.7 Windows yayın iş akışı](https://github.com/tsdevfrostyts/Discord-Sunucu-Kopyalama/actions/runs/43334308649) başarıyla tamamlandı. Geliştirme derlemesi `test_copier`, `test_ui` ve `test_cli` testlerini çalıştırır; Bot ve CLI EXE'lerini ayrı ayrı derler, Windows sürüm bilgilerini ve paketlenmiş giriş noktalarını kontrol eder. Testler sahte Discord API yanıtlarıyla yapılır; bu, her olası gerçek sunucu yapılandırmasında canlı aktarımın test edildiği anlamına gelmez.
+[v1.1.0 Windows doğrulama iş akışı](https://github.com/tsdevfrostyts/Discord-Sunucu-Kopyalama/actions/runs/52454601256) başarıyla tamamlandı. Derleme `test_copier`, `test_ui` ve `test_cli` testlerini çalıştırır; Bot ve CLI EXE'lerini ayrı ayrı derler, Windows sürüm bilgilerini ve paketlenmiş giriş noktalarını kontrol eder. Testler sahte Discord API yanıtlarıyla yapılır; bu, her olası gerçek sunucu yapılandırmasında canlı aktarımın test edildiği anlamına gelmez.
 
 ## Depo yapısı
 
@@ -201,7 +202,7 @@ Mevcut yayın iş akışında Windows'un güvenilir bir sertifika otoritesi tara
 - `copier.py`: Discord API bağlantısı, önizleme, aktarım ve doğrulama işlemleri.
 - `modern_ui.py` ve `assets/`: arayüz bileşenleri ve görsel dosyalar.
 - `docs/releases/`: sürüm geçmişi ve her sürümün değişiklik notları.
-- `packaging/`: Windows EXE sürüm bilgileri; geliştirmede Bot ve CLI.
+- `packaging/`: Windows EXE sürüm bilgileri; Bot ve CLI.
 - `cli.py`: grafik arayüz gerektirmeyen etkileşimli bot menüsü.
 - `test_copier.py`, `test_ui.py`, `test_cli.py`: aktarım, GUI ve terminal regresyon testleri.
 - `build.ps1`: test, Windows EXE derleme ve paket öz denetim adımları.

@@ -41,13 +41,14 @@ class App(ModernWindow):
         self.busy = False
         self.mutating = False
         self.token, self.source, self.target = [tk.StringVar() for _ in range(3)]
-        self.status = tk.StringVar(value="Hazır · Önizleme hiçbir şeyi değiştirmez")
+        self.status = tk.StringVar(value="Hazır")
         self.build_ui(demo)
         for var in (self.token, self.source, self.target):
             var.trace_add("write", self.invalidate)
         self.protocol("WM_DELETE_WINDOW", self.close)
         self._poll_job = self.after(100, self.poll)
-        self.token_entry.focus_set()
+        if not demo:
+            self.token_entry.focus_set()
 
     def set_text(self, widget, text):
         widget.configure(state="normal")
@@ -56,8 +57,11 @@ class App(ModernWindow):
         widget.configure(state="disabled")
 
     def append_log(self, text, error=False):
+        important = error or text.startswith(("SİLİNEMEDİ |", "İZİN AKTARILAMADI |", "GÜVENLİK UYARISI |"))
+        if important:
+            self.set_log_expanded(True)
         self.log_view.configure(state="normal")
-        self.log_view.insert("end", text + "\n", ("error",) if error or text.startswith(("SİLİNEMEDİ |", "İZİN AKTARILAMADI |", "GÜVENLİK UYARISI |")) else ())
+        self.log_view.insert("end", text + "\n", ("error",) if important else ())
         self.log_view.see("end")
         self.log_view.configure(state="disabled")
 
@@ -65,21 +69,27 @@ class App(ModernWindow):
         self.plan = None
         self.refresh_copy()
         if not self.busy and not getattr(self, "_clearing_token", False):
-            self.show_stage(0)
-            for metric in self.metrics:
-                metric.configure(text="—")
-            self.preview_caption.configure(text="Sunucuları yeniden incele.")
-            self.set_text(self.summary, "Bağlantı bilgileri değişti. Güncel yapıyı görmek için sunucuları yeniden incele.")
+            self.set_preview_visible(False)
+            self.set_text(self.summary, "")
+            self.status.set("Hazır")
+
+    def edit_inputs(self):
+        if self.busy:
+            return
+        self.invalidate()
+        self.token_entry.focus_set()
 
     def refresh_copy(self, *_):
         enabled = self.plan is not None and not self.busy
-        self.copy_button.configure(state="normal" if enabled else "disabled", fg_color=COLORS["danger"] if enabled else "#3c2433")
+        self.copy_button.configure(state="normal" if enabled else "disabled", fg_color=COLORS["danger"] if enabled else COLORS["disabled"])
 
     def work(self, function, kind):
         self.busy = True
         self.set_inputs_enabled(False)
         self.preview_button.configure(state="disabled")
-        self.copy_button.configure(state="disabled", fg_color="#3c2433")
+        self.edit_button.configure(state="disabled")
+        self.copy_button.configure(state="disabled", fg_color=COLORS["disabled"])
+        self.set_busy_chrome(True)
         self.stop_button.configure(state="normal")
         self.cancel.clear()
         self.bar.stop()
@@ -90,10 +100,9 @@ class App(ModernWindow):
         self.bar.configure(mode="indeterminate")
         self.motion.cancel("progress")
         self.bar.start()
-        self.show_stage(0 if kind == "preview" else 2, "İnceleniyor" if kind == "preview" else "Aktarılıyor")
         self.status.set("Sunucular inceleniyor…" if kind == "preview" else "Kopyalanıyor · Lütfen pencereyi açık tut")
         if kind != "preview":
-            self.content._parent_canvas.yview_moveto(1)
+            self.set_log_expanded(True)
         def worker():
             try:
                 result = function()
@@ -121,6 +130,8 @@ class App(ModernWindow):
                                   lambda text: self.events.put(("log", text)),
                                   auth_mode=self.auth_mode)
         except CopyError as exc:
+            self.status.set("Önizleme başlatılamadı")
+            self.append_log(str(exc), error=True)
             messagebox.showerror("Kontrol edilemedi", str(exc), parent=self)
             return
         source, target = self.source.get(), self.target.get()
@@ -158,15 +169,16 @@ class App(ModernWindow):
                 self.bar.set(self.progress_target)
                 self.preview_button.configure(state="normal")
                 self.stop_button.configure(state="disabled")
+                self.edit_button.configure(state="normal")
+                self.set_busy_chrome(False)
                 if kind == "preview":
                     if self.inspected_inputs != (self.token.get(), self.source.get(), self.target.get()):
                         self.status.set("Alanlar değişti; tekrar incele.")
-                        self.show_stage(0)
+                        self.set_preview_visible(False)
                         self.refresh_copy()
                         continue
                     self.plan = value
-                    self.update_metrics(value)
-                    self.show_stage(1, "İncelendi")
+                    self.set_preview_visible(True)
                     s, t = value["source"], value["target"]
                     copy_channels = value["copy_channels"]
                     skipped_channels = value["skipped_channels"]
@@ -187,13 +199,13 @@ class App(ModernWindow):
                     if value["warnings"]:
                         text += "\n" + "\n".join("• " + warning for warning in value["warnings"])
                     self.set_text(self.summary, text)
-                    self.status.set("İnceleme tamamlandı · Aktarım düğmesiyle başlayabilirsin")
+                    self.status.set("Önizleme hazır · Değişiklik yapılmadı")
                     self.append_log("Önizleme hazır. Henüz hiçbir şey değiştirilmedi.")
-                    self.scroll_to_widget(self.copy_button)
+                    self.edit_button.focus_set()
                 elif kind == "done":
                     self.plan = None
                     self.animate_progress(1)
-                    self.show_stage(2, "Tamamlandı")
+                    self.set_preview_visible(False)
                     self.status.set("Tamamlandı · Son yapı ve izin kontrolü geçti")
                     self.append_log(f"Kopyalama tamamlandı. Yapı yedeği: {value['backup']}")
                     self.clear_token()
@@ -203,16 +215,12 @@ class App(ModernWindow):
                             self.append_log(f"Uyarı: {value['deletion_failures']} silme adımı başarısız oldu. Hedefte {value['remaining_roles']} eski rol ve {value['remaining_channels']} eski kanal kaldı.", error=True)
                         if value.get("permission_failures", 0):
                             self.append_log(f"Uyarı: {value['permission_failures']} kanal rol izni uygulanamadı. Güvenlik için ilgili kanallarda @everyone VIEW_CHANNEL engeli korunmuş olabilir.", error=True)
-                        self.show_stage(2, "Uyarılı bitti")
-                    else:
-                        self.show_stage(2, "Tamamlandı")
                 else:
                     self.plan = None
-                    self.show_stage(0, "Durduruldu")
+                    self.set_preview_visible(False)
                     self.status.set("İşlem durdu · Yeniden incelemeden devam edilmez")
                     self.append_log(value, error=True)
                     messagebox.showerror("İşlem durdu", value, parent=self)
-                    self.show_stage(0, "Durduruldu")
                 self.refresh_copy()
         except queue.Empty:
             pass
@@ -225,7 +233,7 @@ class App(ModernWindow):
         self.api = None
         self.inspected_inputs = None
         self.show_token.set(False)
-        self.token_entry.configure(show="•")
+        self.sync_token_mask()
 
     def stop(self):
         self.cancel.set()
@@ -279,20 +287,28 @@ def main():
         app.update()
         assert app.copy_button.cget("state") == "disabled"
         assert app.token_entry.cget("show") == "•"
-        assert app.token_entry.winfo_width() > 100
+        assert app.summary.winfo_width() > 100
         assert app.copy_button.winfo_width() >= 170
         app.animate_progress(.6)
         assert "progress" in app.motion.jobs
         assert not hasattr(app, "confirm_entry")
         assert not hasattr(app, "motion_switch")
-        assert (app.logo_image.width(), app.logo_image.height()) == (44, 44)
-        assert app.log_view.cget("height") >= 250
+        assert (app.logo_image.width(), app.logo_image.height()) == (32, 32)
+        assert not app.log_expanded and not app.log_view.winfo_ismapped()
+        assert app.preview_panel.winfo_ismapped() and not app.connection_form.winfo_ismapped()
+        app.toggle_log()
+        app.update()
+        assert app.log_view.winfo_ismapped()
+        app.toggle_log()
+        app.edit_inputs()
+        app.update()
+        assert app.connection_form.winfo_ismapped() and not app.preview_panel.winfo_ismapped()
         assert app.preview_button.cget("height") >= 48
         app.motion.finish()
         app.destroy()
         if "--report" in sys.argv:
             path = Path(sys.argv[sys.argv.index("--report") + 1])
-            path.write_text(json.dumps({"gui": "ok", "auth_mode": auth_mode, "token_masked": True, "copy_disabled": True, "animations": "enabled", "extra_confirmation": "removed", "logo": "ok", "large_log": True, "network": "not used"}), encoding="utf-8")
+            path.write_text(json.dumps({"gui": "ok", "auth_mode": auth_mode, "token_masked": True, "copy_disabled": True, "animations": "enabled", "extra_confirmation": "removed", "logo": "ok", "collapsible_log": True, "network": "not used"}), encoding="utf-8")
         return
     App(demo="--demo" in sys.argv, auth_mode=auth_mode).mainloop()
 

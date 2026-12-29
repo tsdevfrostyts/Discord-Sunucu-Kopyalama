@@ -14,7 +14,7 @@ Projeyi faydalı bulduysanız gönüllü olarak gelişimine destek olabilirsiniz
 
 Geliştirme dalındaki yeni sürüm iki bağımsız kullanım biçimi sunar:
 
-- **Bot (GUI):** yeni aktarım merkezi, bağlantı/önizleme kartları, daha büyük kontroller, ilerleme ve işlem günlüğü. Üstteki Terminal düğmesi ayrı CLI'yi açar; token aktarılmaz.
+- **Bot (GUI):** Tek pencerede bot token’ini, kaynak ve hedef sunucu kimliklerini girin. **Önizle** hedefe dokunmadan aktarım planını gösterir. Gerektiğinde **İşlem günlüğü** ile ayrıntıları açabilirsiniz. **Terminal** ayrı CLI’yi açar; token aktarılmaz.
 - **CLI (terminal):** CMD veya PowerShell üzerinde numaralı menü. Grafik arayüz ve Python kurulumu gerekmeyen ayrı konsol EXE.
 - Her iki yeni paket aynı resmî Discord bot API motorunu kullanır. Discord kişisel hesap otomasyonunu [yasaklar](https://support.discord.com/hc/en-us/articles/115002192352-Automated-User-Accounts-Self-Bots); yeni terminal modu kişisel kullanıcı token'ini kabul etmez.
 - İptal yeni istekleri durdurur, gönderilmiş bir isteği geri alamaz. Kaynak kanalda açık `@everyone VIEW_CHANNEL` engeli bulunuyorsa oluşturma anında koruma uygulanır; diğer rol izinleri tüm kanallar sıralandıktan sonra eklenir. Ayrıntılar [Discord API kanal oluşturma rehberinde](https://docs.discord.com/developers/resources/guild#create-guild-channel).
@@ -60,7 +60,7 @@ Aşağıdaki komutları CMD'de sırayla çalıştırın. İlk `cd` komutu depoyu
 
 ```cmd
 cd /d "%USERPROFILE%"
-git clone https://github.com/tsdevfrostyts/Discord-Sunucu-Kopyalama.git
+git clone --branch develop https://github.com/tsdevfrostyts/Discord-Sunucu-Kopyalama.git
 cd Discord-Sunucu-Kopyalama
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install --upgrade pip
@@ -120,12 +120,12 @@ Bot sürümünü kullanmak için kendi Discord uygulamanızı oluşturmanız ger
 
 Bot token'i uygulamada maskeli gösterilir. Bot sürümünde token'in başına `Bot ` yazmak isteğe bağlıdır; uygulama gerekli yetkilendirme biçimini kendisi ekler.
 
-## Kullanım
+## Grafik arayüzü kullanma (geliştirme dalı)
 
 1. Uygulamanın Bot sürümünü açın ve bot token'ini girin.
 2. Discord'da **Kullanıcı Ayarları → Gelişmiş → Geliştirici Modu** seçeneğini etkinleştirin. Kaynak ve hedef sunucuya sağ tıklayıp **Sunucu Kimliğini Kopyala** seçeneğiyle iki sunucunun ID'sini alın.
 3. **Kaynak sunucu ID** alanına kopyalanacak sunucunun, **Hedef sunucu ID** alanına yapının aktarılacağı sunucunun ID'sini girin. İki ID aynı olamaz; bot iki sunucuda da üye olmalıdır.
-4. **Sunucuları incele** adımıyla önizlemeyi oluşturun. Sunucu adlarını, silinmesi/oluşturulması beklenen rol ve kanal sayılarını ve uyarıları kontrol edin.
+4. **Önizle** ile aktarım planını oluşturun. Sunucu adlarını, silinmesi/oluşturulması beklenen rol ve kanal sayılarını ve uyarıları kontrol edin.
 5. Her şey doğruysa **Hedefi sil ve kopyala** düğmesiyle aktarımı başlatın. İşlem sürerken uygulamayı kapatmayın; durdurma veya hata durumunda daha önce tamamlanan değişiklikler geri alınmaz.
 
 ## Neler aktarılır?
@@ -159,7 +159,7 @@ Aktarım öncesinde kaynak ve hedef sunucu yapısının JSON yedeği oluşturulu
 %LOCALAPPDATA%\SunucuKopyalayici\backups
 ```
 
-Klasörü uygulamadaki **Yapı yedeklerini aç** düğmesiyle de açabilirsiniz. Yedekler rol/kanal isimleri, kimlikleri ve izin bilgileri gibi sunucu yapı verilerini içerir. **Mesajları, üyeleri veya silinen içeriği kurtarmaz; otomatik geri yükleme özelliği değildir.** Paylaşmadan önce içeriğini inceleyin.
+Geliştirme sürümünde bu klasöre **Yedekler** düğmesinden veya terminal menüsünden ulaşabilirsiniz. Yedekler rol/kanal isimleri, kimlikleri ve izin bilgileri gibi sunucu yapı verilerini içerir. **Mesajları, üyeleri veya silinen içeriği kurtarmaz; otomatik geri yükleme özelliği değildir.** Paylaşmadan önce içeriğini inceleyin.
 
 ## Gizlilik ve güvenlik
 

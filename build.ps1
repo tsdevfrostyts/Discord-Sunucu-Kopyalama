@@ -5,60 +5,68 @@ $buildDirectory = Join-Path $PSScriptRoot 'build'
 New-Item -ItemType Directory -Path $buildDirectory -Force | Out-Null
 
 if (-not (Test-Path -LiteralPath '.venv\Scripts\python.exe')) {
-    python -m venv .venv
+    if (Get-Command py -ErrorAction SilentlyContinue) { py -3.14 -m venv .venv }
+    else { python -m venv .venv }
     if ($LASTEXITCODE -ne 0) { throw 'Python ortamı oluşturulamadı.' }
 }
-
 $python = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
 & $python -m pip install -r requirements.txt
 if ($LASTEXITCODE -ne 0) { throw 'Bağımlılıklar kurulamadı.' }
-
-& $python -m unittest -q test_copier test_ui
+& $python -m unittest -q test_copier test_ui test_cli
 if ($LASTEXITCODE -ne 0) { throw 'Testler başarısız.' }
 
 $variants = @(
     [pscustomobject]@{
-        Mode = 'user'
-        Name = 'Sunucu-Kopyalama_v1.0.7_Kullanıcı'
-        VersionFile = 'packaging/version_info_user.txt'
-        Description = 'Discord sunucu yapısı kopyalama - Kullanıcı sürümü'
-    },
-    [pscustomobject]@{
-        Mode = 'bot'
-        Name = 'Sunucu-Kopyalama_v1.0.7_Bot'
+        Name = 'Sunucu-Kopyalama_v1.1.0_Bot'
+        Entry = 'app.py'
+        Subsystem = '--windowed'
         VersionFile = 'packaging/version_info_bot.txt'
         Description = 'Discord sunucu yapısı kopyalama - Bot sürümü'
+    },
+    [pscustomobject]@{
+        Name = 'Sunucu-Kopyalama_v1.1.0_CLI'
+        Entry = 'cli.py'
+        Subsystem = '--console'
+        VersionFile = 'packaging/version_info_cli.txt'
+        Description = 'Discord sunucu yapısı kopyalama - Terminal sürümü'
     }
 )
 
 foreach ($variant in $variants) {
-    & $python -m PyInstaller --noconfirm --clean --onefile --windowed --noupx --specpath $buildDirectory --add-data 'assets;assets' --add-data 'THIRD_PARTY_NOTICES.md;.' --add-data 'LICENSE;.' --icon assets/app.ico --version-file $variant.VersionFile --name $variant.Name app.py
+    $assets = (Join-Path $PSScriptRoot 'assets') + ';assets'
+    $notices = (Join-Path $PSScriptRoot 'THIRD_PARTY_NOTICES.md') + ';.'
+    $license = (Join-Path $PSScriptRoot 'LICENSE') + ';.'
+    $icon = Join-Path $PSScriptRoot 'assets/app.ico'
+    $version = Join-Path $PSScriptRoot $variant.VersionFile
+    $entry = Join-Path $PSScriptRoot $variant.Entry
+    & $python -m PyInstaller --noconfirm --onefile $variant.Subsystem --noupx --specpath $buildDirectory --add-data $assets --add-data $notices --add-data $license --icon $icon --version-file $version --name $variant.Name $entry
     if ($LASTEXITCODE -ne 0) { throw "EXE derlenemedi: $($variant.Name)" }
 
     $exeName = "$($variant.Name).exe"
     $exe = Join-Path $PSScriptRoot "dist\$exeName"
     if (-not (Test-Path -LiteralPath $exe)) { throw "EXE bulunamadı: $exe" }
-
     $info = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
     if ($info.ProductName -ne 'Sunucu Kopyalama' -or
-        $info.FileVersion -ne '1.0.7.0' -or
-        $info.ProductVersion -ne '1.0.7.0' -or
-        $info.OriginalFilename -ne $exeName -or
-        $info.FileDescription -ne $variant.Description -or
-        $info.CompanyName -ne 'DevFrosty' -or
-        [string]::IsNullOrWhiteSpace($info.LegalCopyright) -or
+        $info.FileVersion -ne '1.1.0.0' -or $info.ProductVersion -ne '1.1.0.0' -or
+        $info.OriginalFilename -ne $exeName -or $info.FileDescription -ne $variant.Description -or
+        $info.CompanyName -ne 'DevFrosty' -or [string]::IsNullOrWhiteSpace($info.LegalCopyright) -or
         [string]::IsNullOrWhiteSpace($info.Language)) {
         throw "EXE sürüm bilgileri eksik veya yanlış: $exeName"
     }
 
-    $report = Join-Path $PSScriptRoot "build\$($variant.Name)-self-check.json"
-    $process = Start-Process -FilePath $exe -ArgumentList @('--self-check', '--report', ('"{0}"' -f $report)) -WindowStyle Hidden -Wait -PassThru
-    if ($process.ExitCode -ne 0) { throw "Paketlenmiş uygulama kontrolü başarısız: $exeName" }
-
-    $check = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
-    if ($check.auth_mode -ne $variant.Mode -or $check.gui -ne 'ok' -or $check.network -ne 'not used') {
-        throw "Paketlenmiş uygulama yanlış kimlik doğrulama modunda açıldı: $exeName"
+    if ($variant.Subsystem -eq '--console') {
+        $check = (& $exe --self-check | Out-String) | ConvertFrom-Json
+        if ($LASTEXITCODE -ne 0 -or $check.cli -ne 'ok' -or $check.auth_mode -ne 'bot' -or $check.network -ne 'not used') {
+            throw "Terminal paket kontrolü başarısız: $exeName"
+        }
+    } else {
+        $report = Join-Path $buildDirectory "$($variant.Name)-$([Guid]::NewGuid().ToString('N')).json"
+        $process = Start-Process -FilePath $exe -ArgumentList @('--self-check', '--report', ('"{0}"' -f $report)) -WindowStyle Hidden -Wait -PassThru
+        if ($process.ExitCode -ne 0) { throw "Paketlenmiş uygulama kontrolü başarısız: $exeName" }
+        $check = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+        if ($check.auth_mode -ne 'bot' -or $check.gui -ne 'ok' -or $check.network -ne 'not used') {
+            throw "Paketlenmiş uygulama yanlış modda açıldı: $exeName"
+        }
     }
-
     Write-Output "Hazır: $exe"
 }

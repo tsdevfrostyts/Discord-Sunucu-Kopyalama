@@ -80,8 +80,12 @@ class DiscordAPI:
             raise CopyError("Geçersiz API yolu.")
         resource_mutation = method == "POST" or (method == "DELETE" and "/permissions/" not in path)
         for attempt in range(8):
+            if self.cancel.is_set():
+                raise Cancelled("Durduruldu. Tamamlanan değişiklikler geri alınmadı.")
             if resource_mutation and self.next_mutation_request:
                 self.wait(max(0, self.next_mutation_request - time.monotonic()))
+            if self.cancel.is_set():
+                raise Cancelled("Durduruldu. Tamamlanan değişiklikler geri alınmadı.")
             body = None if data is None else json.dumps(data, ensure_ascii=False).encode("utf-8")
             req = urllib.request.Request("https://discord.com/api/v10" + path, data=body, method=method,
                                          headers={"Authorization": self._token, "Content-Type": "application/json",
@@ -214,6 +218,8 @@ def apply_channel_permissions(api, target_id, channel, created, payload, log):
                 log(f"İZİN AKTARILAMADI | Kanal: {channel['name']} · Rol ID: {overwrite['id']} · {permission_error}.")
                 continue
             raise CopyError(f"Kanal izni uygulanamadı: {channel['name']} · Rol ID {overwrite['id']}. {permission_error}") from None
+        except Cancelled:
+            raise
         except CopyError as permission_error:
             raise CopyError(
                 f"Kanal izni uygulanırken bağlantı/işlem hatası: {channel['name']} · "
@@ -367,8 +373,8 @@ def preview(api, source_id, target_id):
     ]
     if private_channels:
         warnings.add(
-            f"{len(private_channels)} gizli kanal/kategori önce izin tanımlanmadan oluşturulup sıralanacak; "
-            "izinler son aşamada uygulanana kadar @everyone varsayılan görünürlüğü geçici olarak geçerli olabilir."
+            f"{len(private_channels)} gizli kanal/kategori oluşturulurken @everyone VIEW_CHANNEL engeli korunacak; "
+            "diğer rol izinleri sıralama sonrasında uygulanacak."
         )
     if unsupported_roots:
         dependent_count = len(skipped_channels) - len(unsupported_roots)
@@ -552,12 +558,27 @@ def execute(api, plan, directory, log=lambda text: None, progress=lambda done, t
     for channel in creation_order:
         payload = channel_payload(channel, role_map, channel_map)
         creation_payload = dict(payload)
-        creation_payload.pop("permission_overwrites", None)
+        # Keep explicit source @everyone visibility denies from the first create.
+        # Final role permissions still follow creation and sorting. Never fall
+        # back to a public create when Discord rejects the privacy guard.
+        everyone_guard = next(({"id": tid, "type": 0, "allow": "0", "deny": str(1 << 10)}
+                               for o in payload.get("permission_overwrites", [])
+                               if o["id"] == tid and int(o["deny"]) & (1 << 10)
+                               and not int(o["allow"]) & (1 << 10)), None)
+        if everyone_guard:
+            creation_payload["permission_overwrites"] = [everyone_guard]
+        else:
+            creation_payload["permission_overwrites"] = []
         result = api.request("POST", f"/guilds/{tid}/channels", creation_payload)
+        if everyone_guard and not any(o.get("id") == tid and o.get("type") == 0
+                 and int(o.get("deny", "0")) & (1 << 10)
+                 and not int(o.get("allow", "0")) & (1 << 10)
+                 for o in result.get("permission_overwrites", [])):
+            raise CopyError("Gizli kanalın oluşturma yanıtında görünürlük engeli doğrulanamadı. İşlem durdu; hedef kanalı kontrol edin.")
         channel_map[channel["id"]] = result["id"]
         created_channels[channel["id"]] = result
         channel_payloads[channel["id"]] = payload
-        step(f"Kanal oluşturuldu (ilk aşama izinsiz): {channel['name']}")
+        step(f"Kanal oluşturuldu: {channel['name']}" + (" · gizlilik engeli etkin" if everyone_guard else ""))
     if copy_channels:
         api.request("PATCH", f"/guilds/{tid}/channels", [
             {"id": channel_map[c["id"]], "position": c.get("position", 0)}

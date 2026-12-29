@@ -503,7 +503,9 @@ class CopierTests(unittest.TestCase):
         self.assertLess(sort_indexes[0], min(permission_indexes))
         for _, method, path, payload in channel_writes:
             if method == "POST" and path == f"/guilds/{TARGET}/channels":
-                self.assertNotIn("permission_overwrites", payload)
+                guards = payload["permission_overwrites"]
+                self.assertEqual(guards, [{"id": TARGET, "type": 0, "allow": "0", "deny": "1024"}]
+                                 if payload["name"] in {"Genel", "sohbet"} else [])
 
         target_channels = {channel["name"]: channel for channel in self.api.states[TARGET]["channels"]}
         self.assertTrue({"Genel", "sohbet", "Ses"} <= set(target_channels))
@@ -511,6 +513,36 @@ class CopierTests(unittest.TestCase):
         self.assertTrue(any(item["id"] == TARGET and item["deny"] == "1024" for item in category_overwrites))
         self.assertTrue(any(item["id"] != TARGET and item["allow"] == "1024" for item in category_overwrites))
         self.assertTrue(any(message.startswith("Tüm kategori ve kanalların sıralaması") for message in messages))
+
+    def test_private_channel_guard_rejection_never_retries_public_create(self):
+        original_request = self.api.request
+        rejected = []
+        def reject_guard(method, path, data=None):
+            if method == "POST" and path == f"/guilds/{TARGET}/channels":
+                rejected.append(data)
+                raise ApiError(403, 50013)
+            return original_request(method, path, data)
+        self.api.request = reject_guard
+        with self.assertRaises(CopyError):
+            execute(self.api, self.plan(), self.directory)
+        self.assertEqual(len(rejected), 1)
+        self.assertEqual(rejected[0]["permission_overwrites"],
+                         [{"id": TARGET, "type": 0, "allow": "0", "deny": "1024"}])
+
+    def test_private_creation_without_verified_guard_stops_before_other_channels(self):
+        original_request = self.api.request
+        creates = []
+        def drop_guard(method, path, data=None):
+            result = original_request(method, path, data)
+            if method == "POST" and path == f"/guilds/{TARGET}/channels":
+                creates.append(data)
+                return {**result, "permission_overwrites": []}
+            return result
+        self.api.request = drop_guard
+        with self.assertRaisesRegex(CopyError, "görünürlük engeli doğrulanamadı"):
+            execute(self.api, self.plan(), self.directory)
+        self.assertEqual(len(creates), 1)
+        self.assertTrue(creates[0]["permission_overwrites"])
 
     def test_failed_role_overwrite_keeps_everyone_hidden_and_other_channels_copy(self):
         original_request = self.api.request
@@ -545,7 +577,7 @@ class CopierTests(unittest.TestCase):
                 copied = next(c for c in api.states[TARGET]["channels"] if c["name"] == "sohbet")
                 self.assertEqual(copied["type"], expected_kind)
                 sent = next(payload for method, path, payload in api.writes if method == "POST" and path.endswith("/channels") and payload["name"] == "sohbet")
-                self.assertEqual(set(sent), {"name", "type", "parent_id"})
+                self.assertEqual(set(sent), {"name", "type", "parent_id", "permission_overwrites"})
                 self.assertFalse(any(method == "PATCH" and path == f"/guilds/{TARGET}" for method, path, _ in api.writes))
                 self.assertTrue(any(method == "PUT" and path.startswith("/channels/") and "/permissions/" in path
                                     for method, path, _ in api.writes))
@@ -761,6 +793,18 @@ class TransportTests(unittest.TestCase):
         with self.assertRaises(CopyError):
             self.api.request("GET", "https://example.invalid/")
         self.assertEqual(len(self.api.opener.calls), 1)
+
+    def test_cancelled_transport_makes_no_additional_requests(self):
+        self.api.opener = Opener(Response({}))
+        self.api.cancel.set()
+        routes = (("GET", "/users/@me"), ("POST", f"/guilds/{TARGET}/roles"),
+                  ("DELETE", f"/guilds/{TARGET}/roles/{TARGET_ROLE}"),
+                  ("PATCH", f"/guilds/{TARGET}/channels"),
+                  ("PUT", f"/channels/{OLD_CHANNEL}/permissions/{TARGET}"))
+        for method, route in routes:
+            with self.subTest(method=method), self.assertRaises(Cancelled):
+                self.api.request(method, route)
+        self.assertEqual(self.api.opener.calls, [])
 
     def test_bot_token_uses_discord_bot_authorization_scheme(self):
         api = DiscordAPI("synthetic-bot-secret", auth_mode="bot")

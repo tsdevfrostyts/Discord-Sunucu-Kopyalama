@@ -154,6 +154,26 @@ class ModernUITests(unittest.TestCase):
                 self.assertIsNone(app.api)
                 self.assertEqual(app.token_entry.cget("show"), "•")
 
+    def test_busy_input_lock_and_terminal_launch_without_secrets(self):
+        app = self.app
+        app.demo = False
+        app.busy = False
+        app.token.set("synthetic-not-shared")
+        app.set_inputs_enabled(False)
+        self.assertTrue(all(f.cget("state") == "disabled" for f in app.fields))
+        self.assertEqual(app.token_toggle.cget("state"), "disabled")
+        self.assertEqual(app.terminal_button.cget("state"), "disabled")
+        app.set_inputs_enabled(True)
+        self.assertTrue(all(f.cget("state") == "normal" for f in app.fields))
+        with patch("app.subprocess.Popen") as launch:
+            app.open_terminal()
+            launch.assert_called_once()
+            self.assertNotIn("synthetic-not-shared", str(launch.call_args))
+            self.assertTrue(str(launch.call_args.args[0][-1]).endswith("cli.py"))
+
+    def test_default_source_is_bot(self):
+        self.assertEqual(detect_auth_mode(argv=[], executable="app.py"), "bot")
+
     def test_normal_text_contrast(self):
         def luminance(h):
             values = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]

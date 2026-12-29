@@ -3,6 +3,7 @@ import json
 import os
 import queue
 import sys
+import subprocess
 import threading
 import tkinter as tk
 from pathlib import Path
@@ -16,12 +17,14 @@ BASE = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "SunucuKopyalayi
 
 
 def detect_auth_mode(argv=None, executable=None):
-    """Select the bot build by its _Bot filename; source runs default to user mode."""
+    """Prefer the official bot API; keep the explicitly named legacy build recognizable."""
     argv = sys.argv if argv is None else argv
     executable = sys.argv[0] if executable is None else executable
-    if "--bot-mode" in argv or Path(executable).stem.lower().endswith("_bot"):
+    if "--bot-mode" in argv:
         return "bot"
-    return "user"
+    if Path(executable).stem.lower().endswith(("_kullanıcı", "_kullanici")):
+        return "user"
+    return "bot"
 
 
 class App(ModernWindow):
@@ -43,7 +46,7 @@ class App(ModernWindow):
         for var in (self.token, self.source, self.target):
             var.trace_add("write", self.invalidate)
         self.protocol("WM_DELETE_WINDOW", self.close)
-        self.after(100, self.poll)
+        self._poll_job = self.after(100, self.poll)
         self.token_entry.focus_set()
 
     def set_text(self, widget, text):
@@ -74,6 +77,7 @@ class App(ModernWindow):
 
     def work(self, function, kind):
         self.busy = True
+        self.set_inputs_enabled(False)
         self.preview_button.configure(state="disabled")
         self.copy_button.configure(state="disabled", fg_color="#3c2433")
         self.stop_button.configure(state="normal")
@@ -84,9 +88,12 @@ class App(ModernWindow):
         self.awaiting_progress = True
         self.percent.configure(text="—")
         self.bar.configure(mode="indeterminate")
+        self.motion.cancel("progress")
         self.bar.start()
         self.show_stage(0 if kind == "preview" else 2, "İnceleniyor" if kind == "preview" else "Aktarılıyor")
         self.status.set("Sunucular inceleniyor…" if kind == "preview" else "Kopyalanıyor · Lütfen pencereyi açık tut")
+        if kind != "preview":
+            self.content._parent_canvas.yview_moveto(1)
         def worker():
             try:
                 result = function()
@@ -97,10 +104,18 @@ class App(ModernWindow):
                 self.events.put(("error", "Beklenmeyen hata nedeniyle işlem durdu. Kısmi değişiklik olabilir; yeniden önizleyin. Token hiçbir hata kaydına yazılmadı."))
         threading.Thread(target=worker, daemon=True).start()
 
+    def set_inputs_enabled(self, enabled):
+        state = "normal" if enabled else "disabled"
+        for field in self.fields:
+            field.configure(state=state)
+        self.token_toggle.configure(state=state)
+        self.terminal_button.configure(state="disabled" if self.demo or not enabled else "normal")
+
     def inspect(self):
         if self.busy or self.demo:
             return
         self.plan = None
+        self.refresh_copy()
         try:
             self.api = DiscordAPI(self.token.get(), self.cancel,
                                   lambda text: self.events.put(("log", text)),
@@ -120,6 +135,9 @@ class App(ModernWindow):
         self.work(lambda: execute(self.api, plan, BASE / "backups", lambda text: self.events.put(("log", text)), lambda done, total: self.events.put(("progress", (done, total)))), "done")
 
     def poll(self):
+        if getattr(self, "_poll_job", None):
+            self.after_cancel(self._poll_job)
+            self._poll_job = None
         try:
             while True:
                 kind, value = self.events.get_nowait()
@@ -133,6 +151,8 @@ class App(ModernWindow):
                     self.animate_progress(value[0] / max(1, value[1]))
                     continue
                 self.busy = self.mutating = False
+                self.set_inputs_enabled(True)
+                self.motion.cancel("progress")
                 self.bar.stop()
                 self.bar.configure(mode="determinate")
                 self.bar.set(self.progress_target)
@@ -142,6 +162,7 @@ class App(ModernWindow):
                     if self.inspected_inputs != (self.token.get(), self.source.get(), self.target.get()):
                         self.status.set("Alanlar değişti; tekrar incele.")
                         self.show_stage(0)
+                        self.refresh_copy()
                         continue
                     self.plan = value
                     self.update_metrics(value)
@@ -158,7 +179,7 @@ class App(ModernWindow):
                         for r in t["roles"]
                     )
                     kept_hierarchy_roles = len(value.get("unmanageable_role_ids", []))
-                    text = f"Kaynak: {s['guild']['name']} · {len(s['roles']) - 1} rol, {categories} kategori, {len(copy_channels) - categories} kanal\nHedef: {t['guild']['name']} · {deleted_roles} rol ve {len(t['channels'])} kanal için silme denenecek\nYalnızca rol bazlı kanal izinleri aktarılır. Kişisel izinler ve sunucu ayarları aktarılmaz."
+                    text = f"Kaynak: {s['guild']['name']} ({value['source_id']}) · {len(s['roles']) - 1} rol, {categories} kategori, {len(copy_channels) - categories} kanal\nHedef: {t['guild']['name']} ({value['target_id']}) · {deleted_roles} rol ve {len(t['channels'])} kanal için silme denenecek\nYalnızca rol bazlı kanal izinleri aktarılır. Kişisel izinler ve sunucu ayarları aktarılmaz."
                     if kept_hierarchy_roles:
                         text += f"\nRol hiyerarşisi nedeniyle {kept_hierarchy_roles} hedef rol değiştirilmeyecek; diğer işlemler devam edecek."
                     if skipped_channels:
@@ -168,6 +189,7 @@ class App(ModernWindow):
                     self.set_text(self.summary, text)
                     self.status.set("İnceleme tamamlandı · Aktarım düğmesiyle başlayabilirsin")
                     self.append_log("Önizleme hazır. Henüz hiçbir şey değiştirilmedi.")
+                    self.scroll_to_widget(self.copy_button)
                 elif kind == "done":
                     self.plan = None
                     self.animate_progress(1)
@@ -194,7 +216,7 @@ class App(ModernWindow):
                 self.refresh_copy()
         except queue.Empty:
             pass
-        self.after(100, self.poll)
+        self._poll_job = self.after(100, self.poll)
 
     def clear_token(self):
         self._clearing_token = True
@@ -210,6 +232,22 @@ class App(ModernWindow):
         self.stop_button.configure(state="disabled")
         self.status.set("Durdurma istendi · Devam eden isteğin bitmesi bekleniyor")
 
+    def open_terminal(self):
+        if self.busy or self.demo:
+            return
+        try:
+            if getattr(sys, "frozen", False):
+                executable = Path(sys.executable).with_name("Sunucu-Kopyalama_v1.1.0_CLI.exe")
+                if not executable.is_file():
+                    messagebox.showinfo("Terminal modu", "CLI EXE dosyasını Bot EXE ile aynı klasöre koy ve tekrar dene.", parent=self)
+                    return
+                command = [str(executable)]
+            else:
+                command = [sys.executable, str(Path(__file__).with_name("cli.py"))]
+            subprocess.Popen(command, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+        except OSError:
+            messagebox.showerror("Terminal açılamadı", "Terminal sürümünü ayrı bir CMD penceresinden çalıştırabilirsin.", parent=self)
+
     def open_backups(self):
         try:
             (BASE / "backups").mkdir(parents=True, exist_ok=True)
@@ -223,6 +261,9 @@ class App(ModernWindow):
             messagebox.showinfo("Durduruluyor", "Durdurma istendi. Tamamlanan silme/oluşturma işlemleri geri alınmaz. İstek bittikten sonra pencereyi kapatabilirsin.", parent=self)
             return
         self.clear_token()
+        if getattr(self, "_poll_job", None):
+            self.after_cancel(self._poll_job)
+            self._poll_job = None
         self.motion.finish()
         self.destroy()
 
@@ -246,6 +287,7 @@ def main():
         assert not hasattr(app, "motion_switch")
         assert (app.logo_image.width(), app.logo_image.height()) == (44, 44)
         assert app.log_view.cget("height") >= 250
+        assert app.preview_button.cget("height") >= 48
         app.motion.finish()
         app.destroy()
         if "--report" in sys.argv:
